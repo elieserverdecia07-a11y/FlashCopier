@@ -1,0 +1,43 @@
+name: Compilar Instalador FlashCopier
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Empaquetar FlashCopier.exe
+        run: |
+          pyinstaller --noconsole --onefile --name "FlashCopier" main.py
+
+      - name: Instalar Inno Setup y crear instalador
+        run: |
+          choco install innosetup -y
+          "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
+
+      - name: Publicar instalador directo (Sin ZIP)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: FlashCopier v1.0.${{ github.run_number }}
+          files: Output/FlashCopier_Setup.exe
