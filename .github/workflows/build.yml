@@ -2,7 +2,7 @@ name: Compilar Instalador FlashCopier
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main ]
   workflow_dispatch:
 
 permissions:
@@ -24,20 +24,32 @@ jobs:
       - name: Instalar dependencias
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -r requirements.txt pyinstaller
 
       - name: Empaquetar FlashCopier.exe
         run: |
-          pyinstaller --noconsole --onefile --name "FlashCopier" main.py
+          pyinstaller --noconfirm --onefile --windowed --name "FlashCopier" main.py
 
       - name: Instalar Inno Setup y crear instalador
+        shell: pwsh
         run: |
-          choco install innosetup -y
-          "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
+          choco install innosetup -y --no-progress
+          $iscc = Get-ChildItem -Path "C:\Program Files (x86)", "C:\Program Files" -Filter "ISCC.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $iscc) {
+            Write-Error "No se encontró ISCC.exe tras instalar Inno Setup."
+            exit 1
+          }
+          & "$iscc" installer.iss
 
       - name: Publicar instalador directo (Sin ZIP)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: FlashCopier v1.0.${{ github.run_number }}
-          files: Output/FlashCopier_Setup.exe
+          tag_name: v1.0.0
+          name: FlashCopier v1.0.0
+          files: |
+            dist/FlashCopier_Setup.exe
+            Output/FlashCopier_Setup.exe
+            installer/FlashCopier_Setup.exe
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
