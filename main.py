@@ -1,447 +1,461 @@
+import json
 import os
-import time
 import threading
-from tkinter import filedialog
+import time
+from datetime import datetime, timedelta
 import customtkinter as ctk
+from tkinter import filedialog, messagebox
 import psutil
 
-try:
-    import win32api
-    HAS_WIN32 = True
-except ImportError:
-    HAS_WIN32 = False
-
 ctk.set_appearance_mode("dark")
-ctk.set_default_color_theme("dark-blue")
-
-BG_MAIN = "#181A20"
-BG_CARD = "#22252E"
-BG_TOP = "#121418"
-PURPLE_BAR = "#7C3AED"
-PURPLE_LIGHT = "#A855F7"
-GREEN_OK = "#10B981"
-TEXT_GRAY = "#9CA3AF"
-
-
-class FloatingWidget(ctk.CTkToplevel):
-    def __init__(self, master, drive_letter, drive_label, fs_type, free_gb):
-        super().__init__(master)
-        self.title(f"{drive_label} ({drive_letter})")
-        self.geometry("430x135+850+560")
-        self.configure(fg_color=BG_TOP)
-        self.attributes("-topmost", True)
-        self.resizable(False, False)
-
-        top = ctk.CTkFrame(self, fg_color="transparent")
-        top.pack(fill="x", padx=12, pady=(8, 2))
-        ctk.CTkLabel(
-            top, text=f"💾 {drive_label} ({drive_letter})",
-            font=("Segoe UI", 13, "bold"), text_color="white"
-        ).pack(side="left")
-
-        self.lbl_speed = ctk.CTkLabel(
-            top, text="0.0 MB/s", font=("Segoe UI", 12, "bold"), text_color="#E5E7EB"
-        )
-        self.lbl_speed.pack(side="right")
-
-        self.prog_file = ctk.CTkProgressBar(self, height=12, progress_color=PURPLE_LIGHT, fg_color="#2E323E")
-        self.prog_file.pack(fill="x", padx=12, pady=3)
-        self.prog_file.set(1.0)
-
-        self.prog_total = ctk.CTkProgressBar(self, height=12, progress_color=PURPLE_BAR, fg_color="#2E323E")
-        self.prog_total.pack(fill="x", padx=12, pady=3)
-        self.prog_total.set(1.0)
-
-        bottom = ctk.CTkFrame(self, fg_color="transparent")
-        bottom.pack(fill="x", padx=12, pady=(4, 8))
-
-        self.lbl_status = ctk.CTkLabel(
-            bottom, text="● Listo / Finalizado", font=("Segoe UI", 11, "bold"), text_color=GREEN_OK
-        )
-        self.lbl_status.pack(side="left")
-
-        self.lbl_info = ctk.CTkLabel(
-            bottom, text=f"{free_gb:.1f} GB libres  |  {fs_type}",
-            font=("Segoe UI", 11), text_color=TEXT_GRAY
-        )
-        self.lbl_info.pack(side="right")
-
-    def update_progress(self, speed_mb, file_pct, total_pct, status_text, count_text):
-        self.lbl_speed.configure(text=f"{speed_mb:.1f} MB/s")
-        self.prog_file.set(file_pct)
-        self.prog_total.set(total_pct)
-        self.lbl_status.configure(
-            text=status_text,
-            text_color=PURPLE_LIGHT if "Copiando" in status_text else GREEN_OK
-        )
-        self.lbl_info.configure(text=count_text)
-
-
-class SettingsWindow(ctk.CTkToplevel):
-    def __init__(self, master):
-        super().__init__(master)
-        self.title("Configuración - FlashCopier")
-        self.geometry("680x440")
-        self.configure(fg_color=BG_MAIN)
-        self.attributes("-topmost", True)
-
-        sidebar = ctk.CTkFrame(self, width=165, fg_color=BG_TOP, corner_radius=0)
-        sidebar.pack(side="left", fill="y")
-
-        sections = [
-            "⚙ General", "🪟 Ventanas", "⌨ Atajos", "💽 Dispositivos",
-            "🔔 Notificaciones", "🎨 Tema", "🔍 Indexado", "🔌 Puertos USB",
-            "👁 Observer", "ℹ Acerca de"
-        ]
-        for sec in sections:
-            btn = ctk.CTkButton(
-                sidebar, text=sec, anchor="w", fg_color="transparent",
-                hover_color=BG_CARD, text_color="#D1D5DB", height=32,
-                command=lambda s=sec: self.show_section(s)
-            )
-            btn.pack(fill="x", padx=8, pady=2)
-
-        self.content = ctk.CTkFrame(self, fg_color=BG_CARD, corner_radius=10)
-        self.content.pack(side="right", fill="both", expand=True, padx=14, pady=14)
-
-        self.lbl_title = ctk.CTkLabel(
-            self.content, text="⚙ General", font=("Segoe UI", 18, "bold"), text_color="white"
-        )
-        self.lbl_title.pack(anchor="w", padx=18, pady=(16, 10))
-
-        self.sw_widget = ctk.CTkSwitch(
-            self.content, text="Abrir ventana flotante automáticamente al conectar USB",
-            variable=master.auto_popup_var, progress_color=PURPLE_BAR
-        )
-        self.sw_widget.pack(anchor="w", padx=18, pady=8)
-
-        self.sw_verify = ctk.CTkSwitch(
-            self.content, text="Verificar tamaño exacto de archivos al terminar copia",
-            variable=master.verify_copy_var, progress_color=PURPLE_BAR
-        )
-        self.sw_verify.pack(anchor="w", padx=18, pady=8)
-
-        self.lbl_desc = ctk.CTkLabel(
-            self.content,
-            text="FlashCopier - Edición Personal sin límites.\nMotor de copia multihilo con búfer de 2 MB optimizado para USB 2.0 y 3.0.",
-            font=("Segoe UI", 12), text_color=TEXT_GRAY, justify="left"
-        )
-        self.lbl_desc.pack(anchor="w", padx=18, pady=16)
-
-    def show_section(self, name):
-        self.lbl_title.configure(text=name)
+ctk.set_default_color_theme("blue")
 
 
 class FlashCopierApp(ctk.CTk):
     def __init__(self):
         super().__init__()
-        self.title("FlashCopier")
-        self.geometry("820x500")
-        self.configure(fg_color=BG_MAIN)
+        self.title("FlashCopier - Gestor de Copia")
+        self.geometry("840x580")
+        self.resizable(False, False)
 
-        self.paused = False
-        self.cancelled = False
-        self.copying = False
-        self.known_drives = set()
-        self.floating_widgets = {}
-        self.auto_popup_var = ctk.BooleanVar(value=True)
-        self.verify_copy_var = ctk.BooleanVar(value=True)
+        self.base_dir = os.path.dirname(os.path.abspath(__file__))
+        self.historial_path = os.path.join(self.base_dir, "historial_copias.json")
+        self.config_path = os.path.join(self.base_dir, "config_flashcopier.json")
 
-        self._build_ui()
-        self.refresh_drives(initial=True)
-        self.update_ram_loop()
-        self.watch_usb_loop()
+        self.cfg = self._cargar_config()
 
-    def _build_ui(self):
-        top_bar = ctk.CTkFrame(self, height=44, fg_color=BG_TOP, corner_radius=0)
-        top_bar.pack(fill="x")
+        self.origen_var = ctk.StringVar(value="")
+        self.destino_var = ctk.StringVar(value=self.cfg.get("carpeta_favorita", ""))
+        self.etiqueta_var = ctk.StringVar(value="Personal")
+        self.hasta_donde_quepan_var = ctk.BooleanVar(value=bool(self.cfg.get("hasta_donde_quepan", False)))
+        self.agregar_fecha_var = ctk.BooleanVar(value=bool(self.cfg.get("agregar_fecha", False)))
+        self.al_finalizar_var = ctk.StringVar(value=self.cfg.get("al_finalizar", "No hacer nada"))
+        self.formato_tiempo_var = ctk.StringVar(value=self.cfg.get("formato_tiempo", "Restante"))
+
+        self.estado_var = ctk.StringVar(value="Listo para copiar")
+        self.velocidad_var = ctk.StringVar(value="0.0 MB/s | Tiempo: 00:00")
+        self.ram_var = ctk.StringVar(value="RAM: --")
+
+        self._pausa_event = threading.Event()
+        self._pausa_event.set()
+        self._cancelar_flag = False
+        self._copiando = False
+        self._fallidos = []
+
+        self._construir_ui()
+        self._actualizar_ram()
+
+    def _cargar_config(self):
+        base = {
+            "carpeta_favorita": "",
+            "hasta_donde_quepan": False,
+            "agregar_fecha": False,
+            "al_finalizar": "No hacer nada",
+            "formato_tiempo": "Restante",
+            "unidades_ocultas": [],
+        }
+        if not os.path.exists(self.config_path):
+            return base
+        try:
+            with open(self.config_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                if isinstance(data, dict):
+                    base.update(data)
+        except Exception:
+            pass
+        return base
+
+    def _guardar_config(self):
+        self.cfg["carpeta_favorita"] = self.destino_var.get().strip()
+        self.cfg["hasta_donde_quepan"] = bool(self.hasta_donde_quepan_var.get())
+        self.cfg["agregar_fecha"] = bool(self.agregar_fecha_var.get())
+        self.cfg["al_finalizar"] = self.al_finalizar_var.get()
+        self.cfg["formato_tiempo"] = self.formato_tiempo_var.get()
+        try:
+            with open(self.config_path, "w", encoding="utf-8") as f:
+                json.dump(self.cfg, f, ensure_ascii=False, indent=2)
+        except Exception:
+            pass
+
+    def _construir_ui(self):
+        self.grid_columnconfigure(1, weight=1)
+        self.grid_rowconfigure(0, weight=1)
+
+        sidebar = ctk.CTkFrame(self, width=185, corner_radius=8)
+        sidebar.grid(row=0, column=0, padx=10, pady=10, sticky="nsew")
 
         ctk.CTkLabel(
-            top_bar, text="⚡ FlashCopier",
-            font=("Segoe UI", 15, "bold"), text_color="white"
-        ).pack(side="left", padx=14, pady=8)
+            sidebar,
+            text="FlashCopier",
+            font=ctk.CTkFont(size=18, weight="bold"),
+        ).pack(pady=(16, 12))
 
-        self.lbl_queue = ctk.CTkLabel(
-            top_bar, text="Tareas: 0/0", font=("Segoe UI", 12, "bold"), text_color=PURPLE_LIGHT
+        for seccion in ["Copia rápida", "Unidades", "Historial", "Ajustes", "Fallidos"]:
+            btn = ctk.CTkButton(
+                sidebar,
+                text=seccion,
+                fg_color="transparent",
+                hover_color="#2b2b40",
+                anchor="w",
+                command=lambda s=seccion: self._cambiar_seccion(s),
+            )
+            btn.pack(fill="x", padx=10, pady=4)
+
+        main_panel = ctk.CTkFrame(self, corner_radius=8)
+        main_panel.grid(row=0, column=1, padx=(0, 10), pady=10, sticky="nsew")
+
+        ctk.CTkLabel(
+            main_panel,
+            text="Transferencia y Unidades",
+            font=ctk.CTkFont(size=16, weight="bold"),
+        ).pack(anchor="w", padx=18, pady=(14, 8))
+
+        fila_etiqueta = ctk.CTkFrame(main_panel, fg_color="transparent")
+        fila_etiqueta.pack(fill="x", padx=18, pady=4)
+        ctk.CTkLabel(fila_etiqueta, text="Etiqueta:", width=90, anchor="w").pack(side="left")
+        ctk.CTkEntry(fila_etiqueta, textvariable=self.etiqueta_var, placeholder_text="Ej. Respaldo, USB...").pack(
+            side="left", fill="x", expand=True, padx=(0, 10)
         )
-        self.lbl_queue.pack(side="right", padx=16)
+        ctk.CTkCheckBox(fila_etiqueta, text="Hasta donde quepan", variable=self.hasta_donde_quepan_var).pack(side="right")
 
-        toolbar = ctk.CTkFrame(self, fg_color=BG_CARD, height=46, corner_radius=8)
-        toolbar.pack(fill="x", padx=12, pady=(10, 6))
+        fila_origen = ctk.CTkFrame(main_panel, fg_color="transparent")
+        fila_origen.pack(fill="x", padx=18, pady=5)
+        ctk.CTkEntry(
+            fila_origen,
+            textvariable=self.origen_var,
+            placeholder_text="Selecciona archivo o carpeta de origen...",
+        ).pack(side="left", fill="x", expand=True, padx=(0, 8))
+        ctk.CTkButton(fila_origen, text="Archivo", width=78, command=self._elegir_archivo).pack(side="left", padx=(0, 6))
+        ctk.CTkButton(fila_origen, text="Carpeta", width=78, command=self._elegir_carpeta_origen).pack(side="left")
 
-        ctk.CTkButton(
-            toolbar, text="📁 Copiar Archivos a Unidad...", fg_color=PURPLE_BAR,
-            hover_color=PURPLE_LIGHT, font=("Segoe UI", 12, "bold"),
-            command=self.start_copy_dialog
-        ).pack(side="left", padx=8, pady=7)
+        fila_destino = ctk.CTkFrame(main_panel, fg_color="transparent")
+        fila_destino.pack(fill="x", padx=18, pady=5)
+        ctk.CTkEntry(
+            fila_destino,
+            textvariable=self.destino_var,
+            placeholder_text="Selecciona carpeta o unidad de destino...",
+        ).pack(side="left", fill="x", expand=True, padx=(0, 8))
+        ctk.CTkCheckBox(fila_destino, text="+Fecha", variable=self.agregar_fecha_var, width=68).pack(side="left", padx=(0, 6))
+        ctk.CTkButton(fila_destino, text="Destino", width=95, command=self._elegir_destino).pack(side="left", padx=(0, 6))
+        ctk.CTkButton(fila_destino, text="Guardar cfg", width=85, command=self._guardar_y_avisar).pack(side="left")
 
-        ctk.CTkButton(
-            toolbar, text="📂 Copiar Carpeta...", fg_color="#374151",
-            hover_color="#4B5563", font=("Segoe UI", 12),
-            command=self.start_folder_copy_dialog
-        ).pack(side="left", padx=4, pady=7)
+        fila_extra = ctk.CTkFrame(main_panel, fg_color="transparent")
+        fila_extra.pack(fill="x", padx=18, pady=4)
+        ctk.CTkLabel(fila_extra, text="Al finalizar:", width=90, anchor="w").pack(side="left")
+        ctk.CTkOptionMenu(
+            fila_extra,
+            variable=self.al_finalizar_var,
+            values=["No hacer nada", "Cerrar Aplicación"],
+            width=165,
+        ).pack(side="left", padx=(0, 14))
+        ctk.CTkLabel(fila_extra, text="Tiempo:", width=60, anchor="w").pack(side="left")
+        ctk.CTkOptionMenu(
+            fila_extra,
+            variable=self.formato_tiempo_var,
+            values=["Restante", "Hora que Finaliza"],
+            width=165,
+        ).pack(side="right")
 
-        ctk.CTkButton(
-            toolbar, text="🔄 Actualizar Discos", fg_color="#374151",
-            hover_color="#4B5563", font=("Segoe UI", 12),
-            command=lambda: self.refresh_drives(initial=False)
-        ).pack(side="left", padx=4, pady=7)
+        self.info_box = ctk.CTkTextbox(main_panel, height=130)
+        self.info_box.pack(fill="x", padx=18, pady=(8, 6))
+        self._listar_unidades()
 
-        ctk.CTkButton(
-            toolbar, text="⚙ Configuración", fg_color="#374151",
-            hover_color="#4B5563", font=("Segoe UI", 12),
-            command=lambda: SettingsWindow(self)
-        ).pack(side="right", padx=8, pady=7)
+        ctk.CTkLabel(main_panel, textvariable=self.estado_var, anchor="w").pack(fill="x", padx=18, pady=(6, 2))
+        self.barra_general = ctk.CTkProgressBar(main_panel, progress_color="#9b5de5")
+        self.barra_general.pack(fill="x", padx=18, pady=4)
+        self.barra_general.set(0)
 
-        self.drives_frame = ctk.CTkScrollableFrame(self, fg_color="transparent")
-        self.drives_frame.pack(fill="both", expand=True, padx=12, pady=4)
+        self.barra_archivo = ctk.CTkProgressBar(main_panel, progress_color="#00bbf9")
+        self.barra_archivo.pack(fill="x", padx=18, pady=4)
+        self.barra_archivo.set(0)
 
-        self.transfer_card = ctk.CTkFrame(self, fg_color=BG_CARD, corner_radius=8)
-        self.transfer_card.pack(fill="x", padx=12, pady=(4, 8))
+        fila_metricas = ctk.CTkFrame(main_panel, fg_color="transparent")
+        fila_metricas.pack(fill="x", padx=18, pady=(6, 4))
+        ctk.CTkLabel(fila_metricas, textvariable=self.velocidad_var).pack(side="left")
 
-        info_row = ctk.CTkFrame(self.transfer_card, fg_color="transparent")
-        info_row.pack(fill="x", padx=12, pady=(8, 2))
+        fila_botones = ctk.CTkFrame(main_panel, fg_color="transparent")
+        fila_botones.pack(fill="x", padx=18, pady=(6, 12))
 
-        self.lbl_current_task = ctk.CTkLabel(
-            info_row, text="Sin transferencias activas",
-            font=("Segoe UI", 12, "bold"), text_color="white"
-        )
-        self.lbl_current_task.pack(side="left")
+        self.btn_iniciar = ctk.CTkButton(fila_botones, text="Iniciar Copia", width=120, command=self._iniciar_copia)
+        self.btn_iniciar.pack(side="left", padx=(0, 6))
 
-        self.lbl_transfer_stats = ctk.CTkLabel(
-            info_row, text="0.0 MB/s  |  00:00:00  |  100%",
-            font=("Segoe UI", 12), text_color=TEXT_GRAY
-        )
-        self.lbl_transfer_stats.pack(side="right")
+        self.btn_pausar = ctk.CTkButton(fila_botones, text="Pausar", width=95, fg_color="#5a4ae3", command=self._alternar_pausa)
+        self.btn_pausar.pack(side="left", padx=(0, 6))
 
-        self.main_progress = ctk.CTkProgressBar(
-            self.transfer_card, height=14, progress_color=PURPLE_BAR, fg_color="#111827"
-        )
-        self.main_progress.pack(fill="x", padx=12, pady=(4, 10))
-        self.main_progress.set(0)
+        self.btn_cancelar = ctk.CTkButton(fila_botones, text="Cancelar", width=95, fg_color="#c92a2a", hover_color="#a61e1e", command=self._cancelar_copia)
+        self.btn_cancelar.pack(side="left", padx=(0, 6))
 
-        bottom_bar = ctk.CTkFrame(self, height=40, fg_color=BG_TOP, corner_radius=0)
-        bottom_bar.pack(fill="x", side="bottom")
+        self.btn_reintentar = ctk.CTkButton(fila_botones, text="Reintentar (0)", width=125, fg_color="#2b8a3e", hover_color="#237032", command=self._reintentar_fallidos)
+        self.btn_reintentar.pack(side="right")
 
-        self.btn_pause = ctk.CTkButton(
-            bottom_bar, text="⏸ Pausar", width=85, height=26,
-            fg_color="#2563EB", command=self.toggle_pause
-        )
-        self.btn_pause.pack(side="left", padx=(12, 4), pady=6)
+        bottom_bar = ctk.CTkFrame(self, height=34, corner_radius=6)
+        bottom_bar.grid(row=1, column=0, columnspan=2, padx=10, pady=(0, 10), sticky="ew")
+        ctk.CTkLabel(bottom_bar, textvariable=self.ram_var).pack(side="right", padx=14, pady=6)
 
-        self.btn_cancel = ctk.CTkButton(
-            bottom_bar, text="✖ Cancelar", width=85, height=26,
-            fg_color="#DC2626", command=self.cancel_copy
-        )
-        self.btn_cancel.pack(side="left", padx=4, pady=6)
+    def _guardar_y_avisar(self):
+        self._guardar_config()
+        self.estado_var.set("Configuración guardada")
 
-        self.lbl_ram = ctk.CTkLabel(
-            bottom_bar, text="RAM: -- / -- GB",
-            font=("Segoe UI", 12, "bold"), text_color="#60A5FA"
-        )
-        self.lbl_ram.pack(side="right", padx=14)
+    def _cambiar_seccion(self, seccion):
+        self.estado_var.set(f"Sección: {seccion}")
+        if seccion == "Fallidos":
+            self._mostrar_fallidos()
+        elif seccion == "Historial":
+            self._mostrar_historial()
+        elif seccion == "Ajustes":
+            self._mostrar_resumen_ajustes()
+        else:
+            self._listar_unidades()
 
-    def get_drive_info(self, letter):
-        root = f"{letter}:\\"
-        label = "Disco Local"
-        fs = "NTFS"
-        if HAS_WIN32:
-            try:
-                vol_info = win32api.GetVolumeInformation(root)
-                if vol_info[0]:
-                    label = vol_info[0]
-                fs = vol_info[4]
-            except Exception:
-                pass
-        try:
-            usage = psutil.disk_usage(root)
-            total_gb = usage.total / (1024 ** 3)
-            used_gb = usage.used / (1024 ** 3)
-            free_gb = usage.free / (1024 ** 3)
-            pct = usage.percent / 100.0
-            return label, fs, total_gb, used_gb, free_gb, pct
-        except Exception:
-            return None
+    def _mostrar_resumen_ajustes(self):
+        self._guardar_config()
+        self.info_box.delete("1.0", "end")
+        self.info_box.insert("end", "Ajustes activos:\n")
+        self.info_box.insert("end", f"• Carpeta favorita / destino guardado: {self.cfg.get('carpeta_favorita') or 'Ninguna'}\n")
+        self.info_box.insert("end", f"• Copiar hasta donde quepan: {'Sí' if self.cfg.get('hasta_donde_quepan') else 'No'}\n")
+        self.info_box.insert("end", f"• Agregar fecha al destino: {'Sí' if self.cfg.get('agregar_fecha') else 'No'}\n")
+        self.info_box.insert("end", f"• Al finalizar copias: {self.cfg.get('al_finalizar')}\n")
+        self.info_box.insert("end", f"• Formato de tiempo: {self.cfg.get('formato_tiempo')}\n")
 
-    def get_connected_letters(self):
-        drives = []
+    def _listar_unidades(self):
+        self.info_box.delete("1.0", "end")
+        self.info_box.insert("end", "Unidades detectadas:\n")
+        ocultas = set(self.cfg.get("unidades_ocultas", []))
         for part in psutil.disk_partitions(all=False):
-            if part.device and len(part.device) >= 2:
-                drives.append(part.device[0].upper())
-        return sorted(list(set(drives)))
-
-    def refresh_drives(self, initial=False):
-        for widget in self.drives_frame.winfo_children():
-            widget.destroy()
-
-        current = self.get_connected_letters()
-        for letter in current:
-            info = self.get_drive_info(letter)
-            if not info:
+            if part.device in ocultas:
                 continue
-            label, fs, total_gb, used_gb, free_gb, pct = info
+            try:
+                uso = psutil.disk_usage(part.mountpoint)
+                usado_gb = uso.used / (1024 ** 3)
+                total_gb = uso.total / (1024 ** 3)
+                libre_gb = uso.free / (1024 ** 3)
+                self.info_box.insert(
+                    "end",
+                    f"• {part.device} [{part.fstype or 'N/A'}] -> {usado_gb:.1f} GB / {total_gb:.1f} GB ({uso.percent}%) | Libre: {libre_gb:.1f} GB\n",
+                )
+            except PermissionError:
+                self.info_box.insert("end", f"• {part.device} (Sin acceso de lectura)\n")
 
-            card = ctk.CTkFrame(self.drives_frame, fg_color=BG_CARD, corner_radius=8)
-            card.pack(fill="x", pady=4)
+    def _cargar_historial(self):
+        if not os.path.exists(self.historial_path):
+            return []
+        try:
+            with open(self.historial_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                return data if isinstance(data, list) else []
+        except Exception:
+            return []
 
-            row1 = ctk.CTkFrame(card, fg_color="transparent")
-            row1.pack(fill="x", padx=12, pady=(8, 2))
+    def _guardar_registro_copia(self, etiqueta, origen, destino, archivos_ok, bytes_ok, fallidos_count):
+        registros = self._cargar_historial()
+        registros.insert(
+            0,
+            {
+                "fecha": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "etiqueta": etiqueta or "Personal",
+                "origen": origen,
+                "destino": destino,
+                "archivos": archivos_ok,
+                "mb": round(bytes_ok / (1024 ** 2), 2),
+                "fallidos": fallidos_count,
+            },
+        )
+        try:
+            with open(self.historial_path, "w", encoding="utf-8") as f:
+                json.dump(registros[:200], f, ensure_ascii=False, indent=2)
+        except Exception:
+            pass
 
-            ctk.CTkLabel(
-                row1, text=f"💽 {letter}:  {label}  [{fs}]",
-                font=("Segoe UI", 13, "bold"), text_color="white"
-            ).pack(side="left")
-
-            ctk.CTkLabel(
-                row1,
-                text=f"Usado: {used_gb:.1f} GB / {total_gb:.1f} GB   |   Libre: {free_gb:.1f} GB",
-                font=("Segoe UI", 12), text_color="#D1D5DB"
-            ).pack(side="right")
-
-            bar = ctk.CTkProgressBar(card, height=13, progress_color=PURPLE_BAR, fg_color="#111827")
-            bar.pack(fill="x", padx=12, pady=(4, 8))
-            bar.set(pct)
-
-            if not initial and letter not in self.known_drives and self.auto_popup_var.get():
-                self.open_floating_widget(letter, label, fs, free_gb)
-
-        self.known_drives = set(current)
-
-    def open_floating_widget(self, letter, label, fs, free_gb):
-        if letter in self.floating_widgets and self.floating_widgets[letter].winfo_exists():
-            self.floating_widgets[letter].focus()
+    def _mostrar_historial(self):
+        self.info_box.delete("1.0", "end")
+        registros = self._cargar_historial()
+        if not registros:
+            self.info_box.insert("end", "Aún no hay copias registradas en el historial.\n")
             return
-        w = FloatingWidget(self, f"{letter}:", label, fs, free_gb)
-        self.floating_widgets[letter] = w
+        self.info_box.insert("end", f"Historial ({len(registros)} registros):\n")
+        for r in registros[:25]:
+            self.info_box.insert(
+                "end",
+                f"• [{r.get('fecha')}] {r.get('etiqueta', 'Personal')} -> {r.get('archivos')} arch. ({r.get('mb')} MB) | Fallidos: {r.get('fallidos')} | Destino: {r.get('destino')}\n",
+            )
 
-    def watch_usb_loop(self):
-        current = set(self.get_connected_letters())
-        if current != self.known_drives:
-            self.refresh_drives(initial=False)
-        self.after(2000, self.watch_usb_loop)
+    def _mostrar_fallidos(self):
+        self.info_box.delete("1.0", "end")
+        if not self._fallidos:
+            self.info_box.insert("end", "No hay archivos fallidos registrados.\n")
+            return
+        self.info_box.insert("end", f"Archivos fallidos ({len(self._fallidos)}):\n")
+        for _, rel, motivo in self._fallidos:
+            self.info_box.insert("end", f"• {rel} -> {motivo}\n")
 
-    def update_ram_loop(self):
+    def _actualizar_boton_fallidos(self):
+        self.btn_reintentar.configure(text=f"Reintentar ({len(self._fallidos)})")
+
+    def _elegir_archivo(self):
+        ruta = filedialog.askopenfilename(title="Seleccionar archivo de origen")
+        if ruta:
+            self.origen_var.set(ruta)
+
+    def _elegir_carpeta_origen(self):
+        ruta = filedialog.askdirectory(title="Seleccionar carpeta de origen")
+        if ruta:
+            self.origen_var.set(ruta)
+
+    def _elegir_destino(self):
+        ruta = filedialog.askdirectory(title="Seleccionar carpeta o unidad de destino")
+        if ruta:
+            self.destino_var.set(ruta)
+            self._guardar_config()
+
+    def _actualizar_ram(self):
         mem = psutil.virtual_memory()
-        used_gb = mem.used / (1024 ** 3)
+        usada_gb = mem.used / (1024 ** 3)
         total_gb = mem.total / (1024 ** 3)
-        self.lbl_ram.configure(text=f"⚙ {used_gb:.1f} / {total_gb:.1f} GB - {int(mem.percent)}% RAM")
-        self.after(1500, self.update_ram_loop)
+        self.ram_var.set(f"{usada_gb:.1f} / {total_gb:.1f} GB - {mem.percent:.0f}% RAM")
+        self.after(2000, self._actualizar_ram)
 
-    def toggle_pause(self):
-        if not self.copying:
+    def _alternar_pausa(self):
+        if not self._copiando:
             return
-        self.paused = not self.paused
-        self.btn_pause.configure(text="▶ Reanudar" if self.paused else "⏸ Pausar")
+        if self._pausa_event.is_set():
+            self._pausa_event.clear()
+            self.btn_pausar.configure(text="Reanudar")
+            self.estado_var.set("Copia en pausa")
+        else:
+            self._pausa_event.set()
+            self.btn_pausar.configure(text="Pausar")
+            self.estado_var.set("Reanudando copia...")
 
-    def cancel_copy(self):
-        if self.copying:
-            self.cancelled = True
-
-    def start_copy_dialog(self):
-        files = filedialog.askopenfilenames(title="Selecciona los archivos a copiar")
-        if not files:
+    def _cancelar_copia(self):
+        if not self._copiando:
             return
-        dest = filedialog.askdirectory(title="Selecciona la carpeta o memoria USB de destino")
-        if not dest:
+        self._cancelar_flag = True
+        self._pausa_event.set()
+        self.estado_var.set("Cancelando copia...")
+
+    def _filtrar_por_espacio(self, archivos, destino):
+        if not self.hasta_donde_quepan_var.get():
+            return archivos
+        try:
+            libre = psutil.disk_usage(destino).free
+        except Exception:
+            return archivos
+        seleccionados = []
+        acumulado = 0
+        for src, rel, tam in archivos:
+            if acumulado + tam <= libre:
+                seleccionados.append((src, rel, tam))
+                acumulado += tam
+        return seleccionados
+
+    def _resolver_destino_final(self, destino_base):
+        if self.agregar_fecha_var.get():
+            fecha_str = datetime.now().strftime("%Y-%m-%d")
+            return os.path.join(destino_base, fecha_str)
+        return destino_base
+
+    def _formatear_tiempo(self, seg_restantes):
+        if self.formato_tiempo_var.get() == "Hora que Finaliza":
+            hora_fin = datetime.now() + timedelta(seconds=max(seg_restantes, 0))
+            return f"Fin: {hora_fin.strftime('%H:%M:%S')}"
+        mm, ss = divmod(max(seg_restantes, 0), 60)
+        return f"{mm:02d}:{ss:02d}"
+
+    def _iniciar_copia(self):
+        if self._copiando:
+            messagebox.showinfo("En progreso", "Ya hay una copia en ejecución.")
             return
-        threading.Thread(target=self.run_copy_worker, args=(list(files), dest), daemon=True).start()
-
-    def start_folder_copy_dialog(self):
-        src_folder = filedialog.askdirectory(title="Selecciona la carpeta de origen")
-        if not src_folder:
+        origen = self.origen_var.get().strip()
+        destino_raw = self.destino_var.get().strip()
+        if not origen or not os.path.exists(origen):
+            messagebox.showwarning("Origen inválido", "Selecciona un archivo o carpeta de origen válido.")
             return
-        dest = filedialog.askdirectory(title="Selecciona el destino")
-        if not dest:
+        if not destino_raw:
+            messagebox.showwarning("Destino inválido", "Selecciona una carpeta de destino.")
             return
-        dest_target = os.path.join(dest, os.path.basename(src_folder))
-        os.makedirs(dest_target, exist_ok=True)
-        files = []
-        for root_dir, _, filenames in os.walk(src_folder):
-            for f in filenames:
-                files.append((os.path.join(root_dir, f), os.path.relpath(root_dir, src_folder)))
-        threading.Thread(target=self.run_folder_worker, args=(files, dest_target), daemon=True).start()
 
-    def run_copy_worker(self, files, dest_dir):
-        items = [(f, "") for f in files]
-        self.run_folder_worker(items, dest_dir)
+        self._guardar_config()
+        destino = self._resolver_destino_final(destino_raw)
+        os.makedirs(destino, exist_ok=True)
+        self._fallidos = []
+        self._actualizar_boton_fallidos()
+        archivos = self._recolectar_archivos(origen)
+        archivos = self._filtrar_por_espacio(archivos, destino)
+        if not archivos:
+            messagebox.showwarning("Sin espacio", "No hay espacio libre suficiente para copiar archivos.")
+            return
+        self._lanzar_hilo_copia(archivos, destino, origen, self.etiqueta_var.get().strip())
 
-    def run_folder_worker(self, items, dest_dir):
-        self.copying = True
-        self.paused = False
-        self.cancelled = False
+    def _reintentar_fallidos(self):
+        if self._copiando or not self._fallidos:
+            return
+        destino_raw = self.destino_var.get().strip()
+        if not destino_raw:
+            messagebox.showwarning("Destino inválido", "Selecciona una carpeta de destino para reintentar.")
+            return
+        destino = self._resolver_destino_final(destino_raw)
+        os.makedirs(destino, exist_ok=True)
+        reintentar_lista = [(src, rel, os.path.getsize(src)) for src, rel, _ in self._fallidos if os.path.exists(src)]
+        self._fallidos = []
+        self._actualizar_boton_fallidos()
+        if not reintentar_lista:
+            messagebox.showinfo("Sin archivos", "Ninguno de los archivos fallidos existe ya en el origen.")
+            return
+        self._lanzar_hilo_copia(reintentar_lista, destino, self.origen_var.get().strip(), self.etiqueta_var.get().strip())
 
-        total_bytes = sum(os.path.getsize(src) for src, _ in items if os.path.exists(src))
-        copied_bytes = 0
-        total_files = len(items)
-        start_time = time.time()
-        chunk_size = 2 * 1024 * 1024
+    def _lanzar_hilo_copia(self, archivos, destino, origen, etiqueta):
+        self._cancelar_flag = False
+        self._pausa_event.set()
+        self._copiando = True
+        self.btn_pausar.configure(text="Pausar")
+        threading.Thread(target=self._copiar, args=(archivos, destino, origen, etiqueta), daemon=True).start()
 
-        drive_letter = os.path.splitdrive(os.path.abspath(dest_dir))[0].replace(":", "").upper()
-        widget = self.floating_widgets.get(drive_letter)
-        if not widget or not widget.winfo_exists():
-            info = self.get_drive_info(drive_letter)
-            if info:
-                self.after(0, lambda: self.open_floating_widget(drive_letter, info[0], info[1], info[4]))
+    def _recolectar_archivos(self, origen):
+        if os.path.isfile(origen):
+            return [(origen, os.path.basename(origen), os.path.getsize(origen))]
+        archivos = []
+        base_parent = os.path.dirname(origen)
+        for root, _, files in os.walk(origen):
+            for nombre in files:
+                ruta_completa = os.path.join(root, nombre)
+                rel = os.path.relpath(ruta_completa, base_parent)
+                archivos.append((ruta_completa, rel, os.path.getsize(ruta_completa)))
+        return archivos
 
-        for idx, (src, rel_sub) in enumerate(items, start=1):
-            if self.cancelled:
-                break
-            target_folder = os.path.join(dest_dir, rel_sub) if rel_sub else dest_dir
-            os.makedirs(target_folder, exist_ok=True)
-            dst = os.path.join(target_folder, os.path.basename(src))
+    def _limpiar_carpetas_vacias(self, carpetas_creadas, destino):
+        for carpeta in sorted(carpetas_creadas, key=len, reverse=True):
+            if os.path.abspath(carpeta) == os.path.abspath(destino):
+                continue
+            try:
+                if os.path.isdir(carpeta) and not os.listdir(carpeta):
+                    os.rmdir(carpeta)
+            except OSError:
+                pass
 
-            file_size = os.path.getsize(src)
-            file_copied = 0
-            fname = os.path.basename(src)
+    def _copiar(self, archivos, destino, origen, etiqueta):
+        total_bytes = sum(t for _, _, t in archivos) or 1
+        copiados_total = 0
+        archivos_ok = 0
+        inicio = time.time()
+        chunk_size = 1024 * 1024
+        carpetas_creadas = set()
 
-            self.after(0, lambda f=fname, i=idx: (
-                self.lbl_current_task.configure(text=f"Copiando: {f}"),
-                self.lbl_queue.configure(text=f"Tareas: {i}/{total_files}")
-            ))
+        try:
+            for idx, (src, rel, tam) in enumerate(archivos, start=1):
+                if self._cancelar_flag:
+                    break
 
-            with open(src, "rb") as fsrc, open(dst, "wb") as fdst:
-                while True:
-                    if self.cancelled:
-                        break
-                    while self.paused:
-                        time.sleep(0.1)
-                    buf = fsrc.read(chunk_size)
-                    if not buf:
-                        break
-                    fdst.write(buf)
-                    n = len(buf)
-                    file_copied += n
-                    copied_bytes += n
+                dst = os.path.join(destino, rel)
+                carpeta_dst = os.path.dirname(dst)
+                if carpeta_dst and not os.path.exists(carpeta_dst):
+                    os.makedirs(carpeta_dst, exist_ok=True)
+                    carpetas_creadas.add(carpeta_dst)
 
-                    elapsed = max(time.time() - start_time, 0.01)
-                    speed_mb = (copied_bytes / (1024 * 1024)) / elapsed
-                    pct_total = copied_bytes / max(total_bytes, 1)
-                    pct_file = file_copied / max(file_size, 1)
-                    mins, secs = divmod(int(elapsed), 60)
-                    hrs, mins = divmod(mins, 60)
-                    time_str = f"{hrs:02d}:{mins:02d}:{secs:02d}"
+                copiado_archivo = 0
+                tam_seguro = tam or 1
 
-                    self.after(0, lambda s=speed_mb, t=time_str, pt=pct_total, pf=pct_file, i=idx: (
-                        self.main_progress.set(pt),
-                        self.lbl_transfer_stats.configure(text=f"{s:.1f} MB/s  |  {t}  |  {int(pt*100)}%"),
-                        self._update_widget_safe(drive_letter, s, pf, pt, "Copiando...", f"{i}/{total_files}")
-                    ))
-
-        self.copying = False
-        final_msg = "Transferencia cancelada" if self.cancelled else "Finalizado correctamente"
-        self.after(0, lambda: (
-            self.lbl_current_task.configure(text=final_msg),
-            self.lbl_queue.configure(text=f"Tareas: {total_files}/{total_files}"),
-            self._update_widget_safe(drive_letter, 0.0, 1.0, 1.0, "Finalizado", f"{total_files}/{total_files}"),
-            self.refresh_drives(initial=True)
-        ))
-
-    def _update_widget_safe(self, letter, speed, pf, pt, status, count):
-        w = self.floating_widgets.get(letter)
-        if w and w.winfo_exists():
-            w.update_progress(speed, pf, pt, status, count)
-
-
-if __name__ == "__main__":
-    app = FlashCopierApp()
-    app.mainloop()
+                try:
+                    with open(src, "rb") as f_src, open(dst, "wb") as f_dst:
+                        while True:
+                            self._pausa_event.wait()
+        EOF
