@@ -1,0 +1,210 @@
+<Window x:Class="FlashCopier.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="FlashCopier"
+        Width="560" Height="700"
+        MinWidth="320" MinHeight="430"
+        WindowStyle="None"
+        ResizeMode="CanResizeWithGrip"
+        Background="#16181D"
+        Foreground="#F1F3F5"
+        MouseEnter="Window_MouseEnter"
+        MouseLeave="Window_MouseLeave"
+        Closing="MainWindow_Closing">
+
+    <Window.Resources>
+        <Style x:Key="TopBtnStyle" TargetType="Button">
+            <Setter Property="Width" Value="30"/>
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="Margin" Value="3,0,0,0"/>
+            <Setter Property="Background" Value="#252932"/>
+            <Setter Property="Foreground" Value="#E9ECEF"/>
+            <Setter Property="BorderBrush" Value="#343A46"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="#323846"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SmallActionBtn" TargetType="Button">
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="Padding" Value="8,0"/>
+            <Setter Property="Margin" Value="4,0,0,0"/>
+            <Setter Property="Background" Value="#252932"/>
+            <Setter Property="Foreground" Value="#E9ECEF"/>
+            <Setter Property="BorderBrush" Value="#343A46"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+
+        <Style x:Key="PrimaryCopyBtn" TargetType="Button">
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="Margin" Value="8,0,0,0"/>
+            <Setter Property="Background" Value="#2B8A3E"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="BorderBrush" Value="#40C057"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+    </Window.Resources>
+
+    <Border BorderBrush="#2E3440" BorderThickness="1" CornerRadius="6" Background="#16181D">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="44"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="46"/>
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0" Background="#1E222A" MouseLeftButtonDown="TopBar_MouseLeftButtonDown">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,8,0">
+                    <Image Source="pack://application:,,,/Assets/app-icon.png"
+                           Width="24" Height="24" Margin="0,0,8,0"
+                           VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <StackPanel Orientation="Vertical">
+                        <TextBlock Text="FlashCopier" FontWeight="SemiBold" FontSize="13" Foreground="#FFFFFF"/>
+                        <TextBlock x:Name="TxtVersion" Text="(v0.5.0)" FontSize="10" Foreground="#9AA2B1"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel x:Name="TopButtonsPanel" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+                    <Button x:Name="BtnCompact" Style="{StaticResource TopBtnStyle}" ToolTip="Compactar / Expandir" Content="⧉" Click="BtnCompact_Click"/>
+                    <Button x:Name="BtnDock" Style="{StaticResource TopBtnStyle}" ToolTip="Acoplar derecha / izquierda" Content="◫" Click="BtnDock_Click"/>
+                    <Button x:Name="BtnMinimize" Style="{StaticResource TopBtnStyle}" ToolTip="Minimizar" Content="—" Click="BtnMinimize_Click"/>
+                    <Button x:Name="BtnMaximize" Style="{StaticResource TopBtnStyle}" ToolTip="Maximizar" Content="☐" Click="BtnMaximize_Click"/>
+                    <Button x:Name="BtnClose" Style="{StaticResource TopBtnStyle}" ToolTip="Ocultar a bandeja" Content="✕" Click="BtnClose_Click"/>
+                </StackPanel>
+            </Grid>
+
+            <Grid Grid.Row="1" Margin="10">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="34"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0" Margin="0,0,0,8" Padding="8" Background="#1C2028" BorderBrush="#2E3440" BorderThickness="1" CornerRadius="6">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,6">
+                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                <Button x:Name="BtnAddFiles" Style="{StaticResource SmallActionBtn}" Content="+ Archivos" Click="BtnAddFiles_Click"/>
+                                <Button x:Name="BtnAddFolder" Style="{StaticResource SmallActionBtn}" Content="+ Carpeta" Click="BtnAddFolder_Click"/>
+                                <Button x:Name="BtnClearQueue" Style="{StaticResource SmallActionBtn}" Content="Limpiar" Click="BtnClearQueue_Click"/>
+                            </StackPanel>
+                            <TextBlock x:Name="TxtQueueSummary" Text="Cola: 0 archivos (0.0 MB)" VerticalAlignment="Center" FontSize="11" Foreground="#CED4DA" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+
+                        <DockPanel>
+                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                <Button x:Name="BtnSavePreset" Style="{StaticResource SmallActionBtn}" Content="Guardar" Click="BtnSavePreset_Click"/>
+                                <Button x:Name="BtnLoadPreset" Style="{StaticResource SmallActionBtn}" Content="Cargar" Click="BtnLoadPreset_Click"/>
+                                <Button x:Name="BtnDeletePreset" Style="{StaticResource SmallActionBtn}" Content="Borrar lote" Click="BtnDeletePreset_Click"/>
+                            </StackPanel>
+                            <ComboBox x:Name="CmbPresets"
+                                      IsEditable="True"
+                                      Text="Nombre del lote..."
+                                      Height="24"
+                                      FontSize="11"
+                                      VerticalContentAlignment="Center"
+                                      Background="#252932"
+                                      Foreground="#16181D"/>
+                        </DockPanel>
+                    </StackPanel>
+                </Border>
+
+                <DockPanel Grid.Row="1" Margin="0,0,0,6">
+                    <TextBlock Text="Dispositivos" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="12" Foreground="#CED4DA" DockPanel.Dock="Left"/>
+
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                        <Button x:Name="BtnToggleSelectAll" Style="{StaticResource SmallActionBtn}" Content="Sel / Desel" ToolTip="Seleccionar o deseleccionar todos" Click="BtnToggleSelectAll_Click"/>
+                        <Button x:Name="BtnRefreshDevices" Style="{StaticResource SmallActionBtn}" Content="↻" ToolTip="Actualizar unidades" Click="BtnRefreshDevices_Click"/>
+                        <TextBlock x:Name="TxtSelectionCounter" Text="0/0" VerticalAlignment="Center" Margin="8,0,2,0" FontWeight="Bold" FontSize="13" Foreground="#40C057"/>
+                    </StackPanel>
+                </DockPanel>
+
+                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl x:Name="DevicesListControl">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Margin="0,0,0,8" Padding="10" Background="#1C2028" BorderBrush="#2E3440" BorderThickness="1" CornerRadius="6">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="6"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="6"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+
+                                        <DockPanel Grid.Row="0">
+                                            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                      VerticalAlignment="Center" Margin="0,0,8,0"
+                                                      Checked="DeviceCheckBox_Changed" Unchecked="DeviceCheckBox_Changed" DockPanel.Dock="Left"/>
+                                            <Border Background="#252932" CornerRadius="4" Padding="6,2" Margin="0,0,8,0" VerticalAlignment="Center" DockPanel.Dock="Left">
+                                                <TextBlock Text="{Binding TypeBadge}" FontSize="10" FontWeight="SemiBold" Foreground="#74C0FC"/>
+                                            </Border>
+                                            <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="13" Foreground="#FFFFFF" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding ProgressPercent, StringFormat={}{0}%}" FontWeight="Bold" FontSize="12" Foreground="#40C057" VerticalAlignment="Center" DockPanel.Dock="Right" Margin="8,0,0,0"/>
+                                        </DockPanel>
+
+                                        <ProgressBar Grid.Row="2" Height="5" Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Background="#252932" Foreground="#40C057" BorderThickness="0"/>
+
+                                        <Grid Grid.Row="4" Margin="24,0,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="{Binding SpaceSummary}" FontSize="11" Foreground="#ADB5BD"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding StatusText}" FontSize="11" Foreground="#FFD43B" Margin="8,0,0,0"/>
+                                            <TextBlock Grid.Column="2" Text="{Binding SpeedText}" FontSize="11" Foreground="#74C0FC" Margin="8,0,0,0"/>
+                                            <TextBlock Grid.Column="3" Text="{Binding ElapsedTime}" FontSize="11" Foreground="#9AA2B1" Margin="8,0,0,0"/>
+                                        </Grid>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Grid>
+
+            <Border Grid.Row="2" Background="#1E222A" BorderBrush="#2B303C" BorderThickness="0,1,0,0" Padding="10,0">
+                <DockPanel LastChildFill="False">
+                    <TextBlock x:Name="TxtStatusBar" Text="Listo" VerticalAlignment="Center" FontSize="12" Foreground="#9AA2B1" TextTrimming="CharacterEllipsis" DockPanel.Dock="Left" MaxWidth="140"/>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Right">
+                        <Button x:Name="BtnPauseResume" Style="{StaticResource SmallActionBtn}" Content="Pausar" IsEnabled="False" Click="BtnPauseResume_Click"/>
+                        <Button x:Name="BtnCancelCopy" Style="{StaticResource SmallActionBtn}" Content="Cancelar" IsEnabled="False" Click="BtnCancelCopy_Click"/>
+                        <Button x:Name="BtnStartCopy" Style="{StaticResource PrimaryCopyBtn}" Content="Copiar" Click="BtnStartCopy_Click"/>
+                        <TextBlock x:Name="TxtRamUsage" Text="RAM: --" VerticalAlignment="Center" FontSize="11" Foreground="#74C0FC" Margin="10,0,0,0"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Border>
+</Window>
