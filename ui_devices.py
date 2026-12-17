@@ -111,7 +111,7 @@ class DeviceListPanel(ctk.CTkFrame):
             card.pack(fill="x", padx=4, pady=3)
 
             var = ctk.BooleanVar(value=(dev in self.seleccionadas))
-            chk = ctk.CheckBox(
+            chk = ctk.CTkCheckBox(
                 card,
                 text=f"{dev}  {dat['used_gb']:.1f} GB / {dat['total_gb']:.1f} GB",
                 variable=var,
