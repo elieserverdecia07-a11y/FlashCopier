@@ -312,8 +312,8 @@ public partial class MainWindow : Window
         _settingsService.Save(_settings);
     }
 
-    private void Window_MouseEnter(object sender, MouseEventArgs e) { if (_settings.IsCompact) ApplyCompactVisualState(true); }
-    private void Window_MouseLeave(object sender, MouseEventArgs e) { if (_settings.IsCompact) ApplyCompactVisualState(false); }
+    private void Window_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e) { if (_settings.IsCompact) ApplyCompactVisualState(true); }
+    private void Window_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e) { if (_settings.IsCompact) ApplyCompactVisualState(false); }
 
     private void ApplyCompactVisualState(bool isHovering)
     {
