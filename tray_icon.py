@@ -1,9 +1,19 @@
+import os
 import threading
 from PIL import Image, ImageDraw
 import pystray
 
 
 def _crear_imagen_icono():
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    for rel in ("assets/icon.png", "assets/icon.ico", "icon.png", "icon.ico"):
+        ruta = os.path.join(base_dir, rel)
+        if os.path.exists(ruta):
+            try:
+                return Image.open(ruta).convert("RGBA")
+            except Exception:
+                pass
+
     img = Image.new("RGBA", (64, 64), (24, 24, 36, 255))
     draw = ImageDraw.Draw(img)
     draw.ellipse((8, 8, 56, 56), fill=(37, 99, 235, 255), outline=(147, 197, 253, 255), width=2)
